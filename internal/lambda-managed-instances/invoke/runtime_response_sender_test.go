@@ -46,6 +46,7 @@ func createMocksAndRuntimeResponder() *runtimeResponseSenderMocks {
 	}
 
 	mocks.initData.On("FunctionTimeout").Return(time.Duration(0)).Maybe()
+	mocks.invokeReq.On("InternalInvocationID").Return("").Maybe()
 
 	return &mocks
 }
@@ -97,6 +98,7 @@ func TestSendResponseFailure_Timeout(t *testing.T) {
 		PayloadSize:    100,
 		WaitBeforeRead: time.Second,
 	})
+	mocks.invokeReq.On("ResolvedInvokeTimeout").Return(time.Second)
 
 	ctx, cancel := context.WithTimeout(context.Background(), time.Millisecond)
 	defer cancel()
@@ -121,6 +123,7 @@ func TestSendResponseFailure_CtxCancelled(t *testing.T) {
 		PayloadSize:    100,
 		WaitBeforeRead: time.Second,
 	})
+	mocks.invokeReq.On("ResolvedInvokeTimeout").Return(time.Second)
 
 	ctx, cancel := context.WithCancelCause(context.Background())
 	cancel(model.NewCustomerError(model.ErrorReasonExtensionExecFailed))
@@ -131,6 +134,43 @@ func TestSendResponseFailure_CtxCancelled(t *testing.T) {
 	assert.Equal(t, model.ErrorReasonExtensionExecFailed, err.ErrorType())
 	assert.Zero(t, readerDuration)
 	assert.Zero(t, writerDuration)
+
+	checkResponseSenderExpectations(t, mocks)
+}
+
+func TestSendResponse_OmitsEmptyOptionalHeaders(t *testing.T) {
+	t.Parallel()
+
+	mocks := createMocksAndRuntimeResponder()
+	buildInitDataMocks(&mocks.initData)
+
+	mocks.invokeReq.On("ContentType").Return("application/json")
+	mocks.invokeReq.On("InvokeID").Return("123456")
+	mocks.invokeReq.On("Deadline").Return(time.Now().Add(time.Second))
+	mocks.invokeReq.On("ClientContext").Return("")
+	mocks.invokeReq.On("CognitoId").Return("")
+	mocks.invokeReq.On("CognitoPoolId").Return("")
+	mocks.invokeReq.On("BodyReader").Return(mocks.reader)
+
+	recorder := httptest.NewRecorder()
+	mocks.runtimeReq = recorder
+
+	_, _, _, err := sendInvokeToRuntime(mocks.ctx, &mocks.initData, &mocks.invokeReq, mocks.runtimeReq, "")
+	assert.NoError(t, err)
+
+	headers := recorder.Header()
+
+	_, traceExists := headers[http.CanonicalHeaderKey(RuntimeTraceIdHeader)]
+	assert.False(t, traceExists, "Trace-Id header should be absent when empty")
+	_, clientCtxExists := headers[http.CanonicalHeaderKey(RuntimeClientContextHeader)]
+	assert.False(t, clientCtxExists, "Client-Context header should be absent when empty")
+	_, cognitoExists := headers[http.CanonicalHeaderKey(RuntimeCognitoIdentifyHeader)]
+	assert.False(t, cognitoExists, "Cognito-Identity header should be absent when empty")
+
+	assert.NotEmpty(t, headers.Get(RuntimeRequestIdHeader))
+	assert.NotEmpty(t, headers.Get(RuntimeDeadlineHeader))
+	assert.NotEmpty(t, headers.Get(RuntimeFunctionArnHeader))
+	assert.NotEmpty(t, headers.Get(RuntimeContentTypeHeader))
 
 	checkResponseSenderExpectations(t, mocks)
 }

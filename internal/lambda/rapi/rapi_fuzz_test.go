@@ -21,6 +21,8 @@ import (
 	"unicode"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/aws/aws-lambda-runtime-interface-emulator/internal/lmds"
+
 	"github.com/aws/aws-lambda-runtime-interface-emulator/internal/lambda/appctx"
 	"github.com/aws/aws-lambda-runtime-interface-emulator/internal/lambda/extensions"
 	"github.com/aws/aws-lambda-runtime-interface-emulator/internal/lambda/fatalerror"
@@ -187,6 +189,7 @@ func FuzzRestoreErrorHandler(f *testing.F) {
 }
 
 func makeRapiServer(flowTest *testdata.FlowTest) *Server {
+	metadataService := lmds.NewService("test-token")
 	return NewServer(
 		"127.0.0.1",
 		0,
@@ -197,6 +200,7 @@ func makeRapiServer(flowTest *testdata.FlowTest) *Server {
 		&telemetry.NoOpSubscriptionAPI{},
 		flowTest.TelemetrySubscription,
 		flowTest.CredentialsService,
+		metadataService,
 	)
 }
 
@@ -336,7 +340,7 @@ func assertInvocationResponseTooLarge(t *testing.T, responseRecorder *httptest.R
 	assert.NotNil(t, errorResponse)
 	assert.Nil(t, flowTest.InteropServer.Response)
 	assert.Equal(t, fatalerror.FunctionOversizedResponse, errorResponse.FunctionError.Type)
-	assert.Equal(t, fmt.Sprintf("Response payload size (%v bytes) exceeded maximum allowed payload size (6291556 bytes).", len(responseBody)), errorResponse.FunctionError.Message)
+	assert.Equal(t, "Response payload size exceeded maximum allowed payload size (6291556 bytes).", errorResponse.FunctionError.Message)
 
 	var errorPayload map[string]interface{}
 	assert.NoError(t, json.Unmarshal(errorResponse.Payload, &errorPayload))
