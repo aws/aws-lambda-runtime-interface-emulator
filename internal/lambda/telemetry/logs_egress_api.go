@@ -6,6 +6,8 @@ package telemetry
 import (
 	"io"
 	"os"
+
+	"github.com/aws/aws-lambda-runtime-interface-emulator/internal/loglines"
 )
 
 // StdLogsEgressAPI is the interface that wraps the basic methods required to setup
@@ -18,16 +20,30 @@ type StdLogsEgressAPI interface {
 	GetRuntimeSockets() (io.Writer, io.Writer, error)
 }
 
-type NoOpLogsEgressAPI struct{}
+// NoOpLogsEgressAPI forwards runtime and extension stdout/stderr to os.Stdout,
+// normalizing bare '\r' separators emitted by runtimes such as Node.js so that
+// multi-line console output becomes distinct lines instead of control characters
+// that overwrite previous terminal output.
+type NoOpLogsEgressAPI struct {
+	// w overrides os.Stdout when set (used in tests).
+	w io.Writer
+}
+
+func (s *NoOpLogsEgressAPI) output() io.Writer {
+	if s.w != nil {
+		return s.w
+	}
+	return os.Stdout
+}
 
 func (s *NoOpLogsEgressAPI) GetExtensionSockets() (io.Writer, io.Writer, error) {
 	// os.Stderr can not be used for the stderrWriter because stderr is for internal logging (not customer visible).
-	return os.Stdout, os.Stdout, nil
+	return loglines.NewNormalizingWriter(s.output()), loglines.NewNormalizingWriter(s.output()), nil
 }
 
 func (s *NoOpLogsEgressAPI) GetRuntimeSockets() (io.Writer, io.Writer, error) {
 	// os.Stderr can not be used for the stderrWriter because stderr is for internal logging (not customer visible).
-	return os.Stdout, os.Stdout, nil
+	return loglines.NewNormalizingWriter(s.output()), loglines.NewNormalizingWriter(s.output()), nil
 }
 
 var _ StdLogsEgressAPI = (*NoOpLogsEgressAPI)(nil)

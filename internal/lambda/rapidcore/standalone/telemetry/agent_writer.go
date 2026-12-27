@@ -6,6 +6,8 @@ package telemetry
 import (
 	"bufio"
 	"bytes"
+
+	"github.com/aws/aws-lambda-runtime-interface-emulator/internal/loglines"
 )
 
 type SandboxAgentWriter struct {
@@ -22,7 +24,7 @@ func NewSandboxAgentWriter(api *StandaloneEventsAPI, source string) *SandboxAgen
 
 func (w *SandboxAgentWriter) Write(logline []byte) (int, error) {
 	scanner := bufio.NewScanner(bytes.NewReader(logline))
-	scanner.Split(bufio.ScanLines)
+	scanner.Split(loglines.Split)
 	for scanner.Scan() {
 		w.eventsAPI.sendLogEvent(w.eventType, scanner.Text())
 	}

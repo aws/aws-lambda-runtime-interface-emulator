@@ -11,6 +11,7 @@ import (
 	"log/slog"
 
 	"github.com/aws/aws-lambda-runtime-interface-emulator/internal/lambda-managed-instances/aws-lambda-rie/internal/telemetry/internal"
+	"github.com/aws/aws-lambda-runtime-interface-emulator/internal/loglines"
 )
 
 type LogsEgress struct {
@@ -28,6 +29,7 @@ func NewLogsEgress(eventRelay relay, w io.Writer) *LogsEgress {
 func (e *LogsEgress) startWriter(category internal.EventCategory, typ internal.EventType) io.Writer {
 	pipeReader, pipeWriter := io.Pipe()
 	scanner := bufio.NewScanner(pipeReader)
+	scanner.Split(loglines.Split)
 
 	go func() {
 		for scanner.Scan() {
